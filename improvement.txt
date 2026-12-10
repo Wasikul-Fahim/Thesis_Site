@@ -1,0 +1,137 @@
+IMPROVEMENT OPTIONS FOR THE FALL-FLAG AND ACTIVITY-LABEL PROBLEMS
+=================================================================
+
+BACKGROUND: TWO SEPARATE PROBLEMS
+---------------------------------
+Whole-file peak normalisation (normalize() divides each axis by its peak over the whole file) causes
+two different errors. They need different fixes.
+
+  A. Wrong fall flag. Calm windows before or after the impact, and ordinary sitting, get flagged as
+     falls. Options 1 and 3 target this.
+  B. Wrong activity label. Window 0 of a fall file is called Stumble_Walking instead of Walking_Slow,
+     because the impact shrinks the walking in the scaled image. Option 2 targets this.
+
+Evidence (scratch test, pipeline unchanged). Window 0 (0-5 s) of the five F01_SA01 recordings
+(fall forward while walking caused by a slip), ViT label as-is vs. with the impact removed from the file:
+
+  File  Impact peak  Window-0 peak  As-is                    Impact removed
+  R01   13.8 g       1.78 g         Stumble_Walking (0.99)   Walking_Slow (1.00)
+  R02   19.0 g       1.83 g         Stumble_Walking (1.00)   Walking_Slow (1.00)
+  R03   17.7 g       1.79 g         Stumble_Walking (1.00)   Walking_Slow (1.00)
+  R04    7.2 g       1.67 g         Stumble_Walking (1.00)   Walking_Slow (1.00)
+  R05    6.8 g       1.92 g         Stumble_Walking (1.00)   Walking_Slow (1.00)
+
+In R01 the walking in window 0 fills only about 17% of the scaled range, because the 13.8 g impact sets
+the scale. The ViT never saw that scale in training. The pipeline reproduces training, so the ViT
+behaves as trained (BUILD_PLAN Section 8, limitation 4).
+
+Note: on these files the label is Stumble_Walking, not Back_Lateral_Change. The owner may have used a
+different file/subject, or looked at a different window. To be checked.
+
+
+OPTION 1: PHYSICAL IMPACT GATE
+------------------------------
+What it does
+  A window can only be called a fall if its peak acceleration reaches a minimum (for example 3 g).
+  The peak is measured in real units (g) from the raw file; the models are not involved. Below the gate,
+  the PatchCore anomaly flag is still shown but does not raise an alert.
+
+Why it fits the data
+  The calm walking window peaks at about 1.7-1.9 g. The impacts reach 6.8-19 g. The owner's observation
+  that daily activities rarely go above 3-4 g is the same idea.
+
+What it fixes
+  - The D07 sitting recording peaks well under 3 g, so its three false alarms disappear.
+  - Pre-fall and post-fall windows stop lighting up.
+  - It helps the Sitting and Standing_GettingUp banks, which flag normal activity because they separate
+    falls poorly (ROC-AUC 0.79 and 0.76).
+
+What it cannot fix
+  - Soft falls with a low impact (for example slow collapses onto a chair) may peak under 3 g. A gate set
+    too high would miss them.
+  - The wrong activity label. The ViT still says Stumble_Walking.
+
+How to set the value
+  Measure the peak acceleration of all ADL files and all fall files in SisFall_dataset. Put the gate where
+  the fall peaks separate from the ADL peaks, and report the fall recall at that value. Cheap: it only reads
+  the raw files and needs no rendering.
+
+Fit with the plan
+  BUILD_PLAN Section 3.2 step E / Phase 3: the gate sits on top of the unchanged models and is labelled as
+  an addition. Consistent with CLAUDE.md.
+
+
+OPTION 2: SECOND ACTIVITY LABEL WITH THE IMPACT EXCLUDED FROM THE SCALING
+--------------------------------------------------------------------------
+What it does
+  Builds a second ViT input where the scale is not set by the impact (for example the peak is capped at a
+  typical walking level, or computed from the quiet part of the file). The site shows both labels:
+    - Thesis label: the unchanged pipeline's result.
+    - Alternative label: the result from the alternative scaling, marked experimental.
+
+Why it helps
+  The test above flips window 0 from Stumble_Walking to Walking_Slow in 5 of 5 files at confidence 1.00,
+  so the scaling, not the walking itself, causes the label error.
+
+What it costs
+  - Distribution shift. The ViT was trained only on whole-file scaling. A different scaling is a different
+    input distribution. It worked in the test because the cropped file looks like a normal walking file;
+    a capped scaling may not behave the same on every activity.
+  - Cap choice. Any cap needs a justification, and a wrong one could damage the labels of normal files.
+    It must be verified that normal ADL files keep the same labels under the alternative scaling.
+  - Compute. Each window needs a second render, roughly doubling the ~7 s per window.
+
+Why it needs the owner's decision
+  CLAUDE.md: never change preprocessing. This option leaves the trained path unchanged and adds a separate
+  labelled path, but it still touches preprocessing, so it must not be started without the owner's go-ahead.
+
+How to check it
+  Run both scalings over ADL test windows to confirm the labels agree, and over fall files to see how many
+  windows change.
+
+
+OPTION 3: NEIGHBOUR-AVERAGED PATCH SCORE (PatchCore)
+----------------------------------------------------
+What it does
+  The PatchCore map holds a distance for each of 28x28 patches, and the image score is the single largest
+  one. This option averages each patch with its 3x3 neighbours first, then takes the max. An isolated spike
+  is pulled down; a region of several high patches stays high.
+
+Why it might help
+  The D07 sitting windows exceed the threshold by only 0.03-0.06. That suggests one or two isolated patches
+  pushing the max just over the line. A real fall should light up a whole region, which survives the
+  averaging.
+
+What it costs
+  - New threshold. The thresholds were calibrated on the raw max, so the smoothed score needs its own
+    threshold, measured on real data.
+  - Possible recall loss. A small but real fall pattern could be averaged away.
+  - No guarantee. The Sitting bank's ROC-AUC is 0.79; smoothing may lift it or may not. It is an experiment.
+
+How to check it
+  1. Score D07-D10 sitting windows (normal) and F10-F15 sitting falls with both the raw and the smoothed max.
+  2. Compare the two ROC-AUCs and the specificity at 98% recall.
+  3. Keep the smoothing only if it clearly wins.
+  Real compute: at about 7 s per window it is tens of minutes for a useful sample. The patchcore scoring code
+  stays untouched; the smoothed score would be a separate, labelled option.
+
+
+HOW THEY COMBINE
+----------------
+                          Fixes false     Fixes wrong   Touches model        Compute
+                          fall flags      label         inputs
+  1. Impact gate          Yes             No            No                   Low
+  2. Second label         No              Yes           Yes (separate path)  2x per window
+  3. Smoothed patches     Maybe           No            No                   Medium to measure
+
+Suggested order: 1, then 3 as a measurement, then 2 only if wanted.
+  - Option 1 solves the visible problem on the sitting file straight away.
+  - Option 3 tells you with numbers whether the neighbour-averaging idea helps.
+  - Option 2 is the only one that changes how the ViT input is built.
+
+OPEN DECISIONS FOR THE OWNER
+----------------------------
+  - Which option to start with.
+  - For option 1: tune the gate from the data, or use a value chosen by the owner.
+  - Whether option 2 should be built at all.
+  - Which file/subject showed Back_Lateral_Change for window 0 of the slip-while-walking fall.

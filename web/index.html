@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SisFall Fall Detection Demo</title>
+<style>
+:root{--peach:#D99B7F;--rose:#A56F63;--slate:#464858;--deep:#0F3040;
+--bg:var(--deep);--card:color-mix(in srgb,var(--slate) 55%,var(--deep));--ink:#f4ece6;--mute:#c3b4ae;--line:color-mix(in srgb,var(--slate) 80%,#fff 8%);--accent:var(--peach);--warn:var(--peach);--bad:var(--peach)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:960px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:1.6rem;margin:0 0 4px} p.sub{color:var(--mute);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+#drop{border:2px dashed var(--line);border-radius:10px;padding:28px;text-align:center;cursor:pointer;color:var(--mute)}
+#drop.over{border-color:var(--accent)}
+button{background:var(--accent);color:var(--deep);font-weight:600;border:0;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
+canvas{width:100%;height:180px;display:block}
+.windows{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.win{border:1px solid var(--line);border-radius:8px;padding:8px;background:none;color:inherit;text-align:left;font:inherit}
+.win.sel{border-color:var(--accent)} .win small{color:var(--mute);display:block}
+.mosaics{display:flex;gap:16px;flex-wrap:wrap} .mosaics figure{margin:0;flex:1 1 280px}
+.mosaics img{width:100%;max-width:420px;image-rendering:auto;border:1px solid var(--line)}
+figcaption{color:var(--mute);font-size:.85rem}
+.fall{border-color:var(--rose)!important;border-width:2px} .chip{font-size:.8rem;font-weight:600}.chip.bad{color:var(--deep);background:var(--peach);padding:1px 6px;border-radius:4px}.chip.ok{color:var(--mute)}
+table{border-collapse:collapse;font-size:.9rem}td,th{padding:2px 10px 2px 0;text-align:left}
+.note{color:var(--warn)} .err{color:var(--peach);font-weight:700} ul{margin:6px 0;padding-left:20px}
+.bars div{display:flex;align-items:center;gap:8px;font-size:.85rem;margin:1px 0}.bars span.n{width:190px;flex:none}.bars .b{height:10px;background:var(--rose);border-radius:3px;min-width:1px}.bars .top .b{background:var(--peach)}.bars .top{font-weight:700}
+.stack{position:relative;max-width:420px}.stack img,.stack canvas{width:100%;display:block}.stack canvas{position:absolute;inset:0;pointer-events:none}.mosaics figure{max-width:420px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.tabs button{background:var(--slate);color:var(--ink)}.tabs button.on{background:var(--peach);color:var(--deep)}
+.why li{margin:2px 0}.cls{display:flex;flex-wrap:wrap;gap:6px;padding:0;list-style:none}.cls li{border:1px solid var(--line);border-radius:14px;padding:2px 10px;font-size:.85rem}.cls li.hit{background:var(--peach);color:var(--deep);font-weight:700}
+code{color:var(--peach)} h2{font-size:1.05rem;margin:14px 0 4px}
+</style>
+</head>
+<body>
+<main>
+<h1>SisFall Fall Detection Demo</h1>
+<p class="sub">Upload a raw SisFall <code>.txt</code> recording (200 Hz). Validation, 5 s windows, mosaics, ViT activity and PatchCore anomaly scores.</p>
+
+<div class="card">
+  <div id="drop" tabindex="0" role="button" aria-label="Choose a SisFall text file">Drop a <b>.txt</b> file here, or click to choose</div>
+  <input id="file" type="file" accept=".txt" hidden>
+  <p id="status" aria-live="polite"></p>
+  <button id="clear" hidden>Clear / start over</button>
+</div>
+
+<div class="card"><b>The 15 daily activities the ViT can recognise</b>
+  <ul class="cls" id="classes"></ul><small>It has no "fall" class: every window, including a fall, is labelled as the closest of these.
+  Thesis routing: only Walking_Slow, Walking_Fast, Jogging, Sitting and Collapse_Into_Chair have a PatchCore fall detector; the rest are reported as "no detector".</small></div>
+
+<div id="out" hidden>
+  <div class="card"><b id="fname"></b> <span id="meta"></span>
+    <p class="note" id="models"></p><ul id="warns"></ul></div>
+  <div class="card"><b>Signal</b> <small>(Acc1 magnitude in g, Gyro magnitude scaled; window bands below)</small>
+    <canvas id="chart" role="img" aria-label="Acceleration magnitude over time"></canvas></div>
+  <div class="card" id="verdict" hidden></div>
+  <div class="card"><b>Windows</b> <button id="runall" style="margin-left:8px">Analyse all windows</button> <small id="prog"></small><div class="windows" id="wins"></div></div>
+  <div class="card" id="detail" hidden><b id="dtitle"></b><p id="dstat" aria-live="polite"></p><div id="dinfo"></div>
+    <div class="tabs" id="tabs"></div>
+    <h2>ViT input: time-frequency images <small>(Acc1 / Gyro × Scalogram / Spectrogram; X→R, Y→G, Z→B)</small></h2>
+    <div class="mosaics">
+      <figure><div class="stack"><img id="adl" alt="ViT activity mosaic, 384 by 384"><canvas id="adllab"></canvas></div><figcaption>Input as the ViT sees it</figcaption></figure>
+      <figure><div class="stack"><img id="adl2" alt="ViT mosaic with Grad-CAM overlay"><canvas id="adlov"></canvas></div><figcaption id="adlcap"></figcaption></figure>
+    </div>
+    <h2>PatchCore input: time-frequency images <small>(Acc1 / Gyro × Scalogram / Kurtogram)</small></h2>
+    <div class="mosaics">
+      <figure><div class="stack"><img id="pc" alt="PatchCore mosaic, 456 by 456"><canvas id="pclab"></canvas></div><figcaption>Input as PatchCore sees it</figcaption></figure>
+      <figure><div class="stack"><img id="pc2" alt="PatchCore mosaic with patch heatmap"><canvas id="pcov"></canvas></div><figcaption id="pccap"></figcaption></figure>
+    </div>
+    <div id="why"></div></div></div>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let result = null, run = 0;
+
+const drop = $('drop'), input = $('file');
+drop.onclick = () => input.click();
+drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') input.click(); };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); };
+input.onchange = () => input.files[0] && upload(input.files[0]);
+
+function clearAll() {
+  run++;                                   // cancels any analysis loop in progress
+  result = null; for (const k in assets) delete assets[k];
+  $('out').hidden = true; $('detail').hidden = true; $('verdict').hidden = true;
+  $('status').textContent = ''; $('status').className = ''; $('prog').textContent = '';
+  $('clear').hidden = true; input.value = '';
+}
+$('clear').onclick = clearAll;
+
+async function upload(file) {
+  clearAll(); $('clear').hidden = false;
+  $('out').hidden = true; $('status').className = ''; $('status').textContent = 'Analysing ' + file.name + '...';
+  const fd = new FormData(); fd.append('file', file); const me = run;
+  try {
+    const r = await fetch('/api/analyze', {method: 'POST', body: fd});
+    const j = await r.json();
+    if (me !== run) return;
+    if (!r.ok) { $('status').className = 'err'; $('status').textContent = j.error.code + ': ' + j.error.message; return; }
+    if (me !== run) return; $('status').textContent = ''; result = j; render();
+  } catch (e) { $('status').className = 'err'; $('status').textContent = 'Could not reach the server.'; }
+}
+
+function render() {
+  const f = result.file;
+  $('out').hidden = false;
+  $('fname').textContent = f.name;
+  $('meta').textContent = `${f.duration_s.toFixed(1)} s, ${result.windows.length} windows` +
+    (f.ground_truth ? `, ground truth: ${f.ground_truth.type === 'fall' ? 'fall' : 'daily activity'} (${f.ground_truth.code})` : '');
+  $('models').textContent = result.models.note;
+  $('models').textContent += ` (PatchCore set: ${result.models.banks}; thresholds from the same folder)`;
+  $('warns').replaceChildren(...result.validation.warnings.map(w => Object.assign(document.createElement('li'), {textContent: w.code + ': ' + w.message})));
+  $('wins').replaceChildren(...result.windows.map(w => {
+    const b = document.createElement('button'); b.className = 'win';
+    b.id = 'w' + w.index; b.onclick = () => openWindow(w.index); return b;
+  }));
+  result.windows.forEach(paintCard);
+  $('runall').disabled = result.models.status !== 'ready';
+  $('verdict').hidden = true; $('prog').textContent = '';
+  $('detail').hidden = true; draw(null);
+}
+
+const assets = {};
+function paintCard(w) {
+  const a = assets[w.index], b = $('w' + w.index);
+  let h = `<b>${w.t0.toFixed(1)}–${w.t1.toFixed(1)} s</b><small>peak ${w.physics.acc_peak_g} g · gyro ${w.physics.gyro_peak_dps} °/s</small>`;
+  if (a && a.activity) {
+    const t = a.thesis;
+    h += `<small>${a.activity.top1} (${(a.activity.p * 100).toFixed(0)}%)</small>` +
+      (t.fall === true ? '<span class="chip bad">⚠ anomaly (fall flag)</span>' : t.fall === false ? '<span class="chip ok">✓ normal</span>' : '<small>no detector</small>');
+    b.classList.toggle('fall', t.fall === true);
+  }
+  b.innerHTML = h;
+}
+
+async function fetchWindow(i) {
+  if (assets[i]) return assets[i];
+  const me = run, res = result;
+  const r = await fetch(`/api/window/${res.job_id}/${i}`); const j = await r.json();
+  if (!r.ok) throw new Error(j.error.message);
+  if (me !== run) throw new Error('cancelled');
+  assets[i] = j; paintCard(res.windows[i]); return j;
+}
+
+$('runall').onclick = async () => {
+  const n = result.windows.length, me = run; $('runall').disabled = true;
+  const t0 = Date.now();
+  for (let i = 0; i < n; i++) {
+    if (me !== run) return;
+    $('prog').textContent = `window ${i + 1} of ${n} (${((Date.now() - t0) / 1000).toFixed(0)} s)`;
+    try { await fetchWindow(i); } catch (e) { if (me === run) $('prog').textContent = e.message; return; }
+  }
+  $('prog').textContent = `done in ${((Date.now() - t0) / 1000).toFixed(0)} s`; verdict();
+};
+
+function verdict() {
+  const flagged = result.windows.filter(w => assets[w.index]?.thesis.fall === true);
+  const nodet = result.windows.filter(w => assets[w.index]?.thesis.fall === null);
+  const v = $('verdict'); v.hidden = false;
+  v.innerHTML = (flagged.length
+    ? `<b class="err">⚠ Fall flagged in ${flagged.length} window(s): ${flagged.map(w => w.t0.toFixed(1) + '–' + w.t1.toFixed(1) + ' s').join(', ')}</b>`
+    : '<b>✓ No window flagged by the thesis pipeline</b>') +
+    (nodet.length ? `<p class="note">${nodet.length} window(s) were labelled as activities that have no fall detector (e.g. ${assets[nodet[0].index].activity.top1}); they are NOT judged normal.</p>` : '') +
+    '<p><small>Thesis pipeline: ViT picks the activity, then one PatchCore bank scores the window. The Sitting and Standing_GettingUp banks are known to flag normal activity (plan Section 3).</small></p>';
+}
+
+function draw(sel) {
+  const c = $('chart'), dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  c.width = W * dpr; c.height = H * dpr;
+  const g = c.getContext('2d'); g.scale(dpr, dpr);
+  const css = getComputedStyle(document.body), s = result.signal, n = s.acc_g.length, dur = result.file.duration_s;
+  const ymax = Math.max(...s.acc_g, 1), x = t => t / dur * W, y = v => H - 14 - v / ymax * (H - 24);
+  result.windows.forEach(w => { if (w.index === sel) { g.fillStyle = 'rgba(217,155,127,.25)'; g.fillRect(x(w.t0), 0, x(w.t1) - x(w.t0), H); } });
+  g.strokeStyle = css.getPropertyValue('--accent'); g.lineWidth = 1.5; g.beginPath();
+  s.acc_g.forEach((v, i) => i ? g.lineTo(x(i / s.fs), y(v)) : g.moveTo(0, y(v))); g.stroke();
+  g.fillStyle = css.getPropertyValue('--mute'); g.font = '11px system-ui';
+  g.fillText(ymax.toFixed(1) + ' g', 2, 11); g.fillText('0', 2, H - 3); g.fillText(dur.toFixed(0) + ' s', W - 30, H - 3);
+}
+
+const CLASSES = ['Walking_Slow','Walking_Fast','Jogging','Stairs_Slow','Stairs_Fast','Sitting','Collapse_Into_Chair','Lying_Slow_SitAgain','Lying_Fast_SitAgain','Back_Lateral_Change','Standing_KneeBend','Standing_NoKneeBend','Car_InOut','Stumble_Walking','Gentle_Jump'];
+const THESIS = {Walking_Slow:'Walking',Walking_Fast:'Walking',Jogging:'Jogging',Sitting:'Sitting',Collapse_Into_Chair:'Standing_GettingUp'};
+const esc = t => String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function paintClasses(top) {
+  $('classes').replaceChildren(...CLASSES.map((c, i) => Object.assign(document.createElement('li'),
+    {textContent: `${i} ${c}${THESIS[c] ? ' → ' + THESIS[c] + ' bank' : ''}`, className: c === top ? 'hit' : ''})));
+}
+paintClasses(null);
+
+// palette ramp for heatmaps: deep -> rose -> peach -> cream
+function ramp(t) {
+  const st = [[15,48,64],[165,111,99],[217,155,127],[255,243,235]], x = Math.min(Math.max(t, 0), 1) * 3, i = Math.min(2, Math.floor(x)), f = x - i;
+  return st[i].map((v, k) => Math.round(v + (st[i + 1][k] - v) * f));
+}
+function overlay(canvas, map, alpha, lo, hi, thr) {
+  const n = map.length, sz = canvas.parentElement.clientWidth || 384; canvas.width = canvas.height = sz;
+  const g = canvas.getContext('2d'), cs = sz / n; g.clearRect(0, 0, sz, sz);
+  map.forEach((row, r) => row.forEach((v, c) => {
+    const [R, G, B] = ramp((v - lo) / (hi - lo)); g.fillStyle = `rgba(${R},${G},${B},${alpha})`; g.fillRect(c * cs, r * cs, cs + .5, cs + .5);
+  }));
+  if (thr != null) { g.strokeStyle = '#fff'; g.lineWidth = 2;   // patches that reach the threshold = the ones that raise the flag
+    map.forEach((row, r) => row.forEach((v, c) => { if (v >= thr) g.strokeRect(c * cs + 1, r * cs + 1, cs - 2, cs - 2); })); }
+}
+
+function labels(canvas, cell, total, cols) {
+  const sz = canvas.parentElement.clientWidth || 384; canvas.width = canvas.height = sz; const g = canvas.getContext('2d'), k = sz / total;
+  g.font = '600 12px system-ui'; g.textBaseline = 'top';
+  [['Acc1', 0], ['Gyro', cell + 8]].forEach(([r, y]) => cols.forEach((c, i) => {
+    const t = `${r} ${c}`, x = i ? cell + 8 : 0, w = g.measureText(t).width + 10;
+    g.fillStyle = 'rgba(15,48,64,.85)'; g.fillRect(x * k + 3, y * k + 3, w, 18);
+    g.fillStyle = '#D99B7F'; g.fillText(t, x * k + 8, y * k + 6);
+  }));
+}
+let cur = null, bank = null, tab = 'vit';
+function bars(probs, top) {
+  const mx = Math.max(...probs.map(p => p[1]), 1e-9);
+  return '<div class="bars">' + probs.map(([c, p]) => `<div class="${c === top ? 'top' : ''}"><span class="n">${c}</span><span class="b" style="width:${(p / mx * 55).toFixed(1)}%"></span>${(p * 100).toFixed(1)}%</div>`).join('') + '</div>';
+}
+function paintDetail() {
+  const j = cur; if (!j || !j.activity) return;
+  const A = j.activity, P = j.patchcore, b = bank, map = P.maps[b], thr = P.thresholds[b], [lo, hi] = P.calib[b];
+  $('tabs').replaceChildren(...[['vit', 'ViT: activity'], ['pc', 'PatchCore: fall check']].map(([k, t]) =>
+    Object.assign(document.createElement('button'), {textContent: t, className: tab === k ? 'on' : '', onclick: () => { tab = k; paintDetail(); }})));
+  const flagged = []; map.forEach((row, r) => row.forEach((v, c) => { if (v >= thr) flagged.push([r, c, v]); }));
+  flagged.sort((x, y) => y[2] - x[2]);
+  labels($('adllab'), 188, 384, ['Scalogram', 'Spectrogram']); labels($('pclab'), 224, 456, ['Scalogram', 'Kurtogram']);
+  overlay($('adlov'), A.gradcam.map, .6, 0, 1);
+  overlay($('pcov'), map, .6, lo, hi, thr);
+  $('adlcap').textContent = `Grad-CAM for ${A.top1}: brighter = more influence on that prediction.`;
+  $('pccap').textContent = `Patch heatmap, ${b} bank patch distance, fixed scale ${lo.toFixed(2)}–${hi.toFixed(2)}. White boxes = patches at or above the threshold ${thr.toFixed(3)}, i.e. the ones that raise the fall flag.`;
+  const sh = Object.entries(A.gradcam.shares).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(' · ');
+  let h = '';
+  if (tab === 'vit') {
+    h = `<h2>All 15 activity probabilities</h2>${bars(A.probs, A.top1)}<p><small>Grad-CAM attention by region: ${sh}</small></p>
+      <h2>Why the ViT chose ${esc(A.top1)}</h2><ul class="why">${j.explain.vit.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  } else {
+    const rows = Object.entries(P.scores).map(([k, sc]) => { const t = P.thresholds[k], q = P.bank_quality[k];
+      return `<tr><td>${k === b ? '<b>' + k + '</b>' : k}</td><td>${sc.toFixed(3)}</td><td>${t.toFixed(3)}</td><td>${P.margins[k] >= 0 ? '+' : ''}${P.margins[k].toFixed(2)}</td><td>${sc >= t ? '⚠ above' : 'below'}${k === j.thesis.route ? ' ← routed' : ''}</td><td>${P.peak_quadrant[k]}</td><td>${q.roc_auc.toFixed(2)} / ${(q.specificity * 100).toFixed(0)}%</td></tr>`; }).join('');
+    const sel = Object.keys(P.scores).map(k => `<button class="${k === b ? '' : 'alt'}" data-b="${k}" style="${k === b ? '' : 'background:var(--slate);color:var(--ink)'}">${k}</button>`).join(' ');
+    const q = (r, c) => (r < 14 ? 'Acc1' : 'Gyro') + '-' + (c < 14 ? 'Scalogram' : 'Kurtogram');
+    h = `<table><tr><th>Bank</th><th>score</th><th>threshold</th><th>margin</th><th></th><th>peak patch in</th><th>bank ROC-AUC / spec.</th></tr>${rows}</table>
+      <h2>Patch map: <span>${sel}</span></h2>
+      <p>${flagged.length} of 784 patches in the ${b} bank are at or above the threshold ${thr.toFixed(3)}. ${flagged.length ? 'The window is flagged because of these (score = the worst patch).' : 'None, so the window is not flagged by this bank.'}</p>` +
+      (flagged.length ? `<table><tr><th>#</th><th>patch (row, col)</th><th>region</th><th>distance</th><th>over threshold</th></tr>${flagged.slice(0, 10).map((f, i) =>
+        `<tr><td>${i + 1}</td><td>${f[0]}, ${f[1]}</td><td>${q(f[0], f[1])}</td><td>${f[2].toFixed(3)}</td><td>+${(f[2] - thr).toFixed(3)}</td></tr>`).join('')}</table>${flagged.length > 10 ? `<small>…and ${flagged.length - 10} more</small>` : ''}` : '') +
+      `<h2>Why this decision</h2><ul class="why">${j.explain.patchcore.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  }
+  $('dinfo').innerHTML = h;
+  $('dinfo').querySelectorAll('button[data-b]').forEach(x => x.onclick = () => { bank = x.dataset.b; paintDetail(); });
+  paintClasses(A.top1);
+}
+
+async function openWindow(i) {
+  const w = result.windows[i]; draw(i); cur = null;
+  $('detail').hidden = false; $('dtitle').textContent = `Window ${i}: ${w.t0.toFixed(1)}–${w.t1.toFixed(1)} s`;
+  $('dstat').textContent = 'Analysing (about 8 s)...'; $('dinfo').innerHTML = ''; $('tabs').replaceChildren(); ['adl','adl2','pc','pc2'].forEach(k => $(k).removeAttribute('src'));
+  let j; try { j = await fetchWindow(i); } catch (e) { if (e.message !== 'cancelled') $('dstat').textContent = e.message; return; }
+  $('dstat').textContent = ''; $('adl').src = $('adl2').src = j.adl_mosaic; $('pc').src = $('pc2').src = j.patchcore_mosaic;
+  if (j.activity) {
+    cur = j; bank = j.thesis.route || Object.entries(j.patchcore.margins).sort((x, y) => y[1] - x[1])[0][0];
+    $('adl').onload = $('pc').onload = paintDetail; paintDetail();
+  }
+}
+addEventListener('resize', () => { if (result) draw(null); if (cur) paintDetail(); });
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+numpy>=1.26,<2
+scipy>=1.11,<1.15
+pandas>=2.1,<2.3
+PyWavelets>=1.5,<1.9
+matplotlib>=3.8,<3.10
+pillow>=10.0
+flask>=3.0
+torch
+torchvision
+pytest>=8.0
