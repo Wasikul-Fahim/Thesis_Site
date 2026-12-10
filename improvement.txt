@@ -135,3 +135,10 @@ OPEN DECISIONS FOR THE OWNER
   - For option 1: tune the gate from the data, or use a value chosen by the owner.
   - Whether option 2 should be built at all.
   - Which file/subject showed Back_Lateral_Change for window 0 of the slip-while-walking fall.
+
+
+=============================================
+Small but mandatory test
+=============================================
+
+Now try this thing, when generating the images, we should normalise upto 5g. above that should be downscaled to 5g. try changing that. (note might want to revert back)

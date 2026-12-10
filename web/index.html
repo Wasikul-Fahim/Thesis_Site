@@ -4,57 +4,147 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SisFall Fall Detection Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{--peach:#D99B7F;--rose:#A56F63;--slate:#464858;--deep:#0F3040;
---bg:var(--deep);--card:color-mix(in srgb,var(--slate) 55%,var(--deep));--ink:#f4ece6;--mute:#c3b4ae;--line:color-mix(in srgb,var(--slate) 80%,#fff 8%);--accent:var(--peach);--warn:var(--peach);--bad:var(--peach)}
+:root{--canvas:#050507;--surface:#0A0A0D;--surface2:#111114;--subtle:#16161A;
+--ink:#fff;--mute:#A1A1AA;--dim:#6B7280;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);--hl:inset 0 1px 0 0 rgba(255,255,255,.12);
+--accent:#818CF8;--accent2:#6366F1;--ok:#34D399;--warn:#FBBF24;--bad:#F87171;
+--sans:Inter,system-ui,-apple-system,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;--ease:cubic-bezier(.16,1,.3,1)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:960px;margin:0 auto;padding:24px 16px 64px}
-h1{font-size:1.6rem;margin:0 0 4px} p.sub{color:var(--mute);margin:0 0 20px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
-#drop{border:2px dashed var(--line);border-radius:10px;padding:28px;text-align:center;cursor:pointer;color:var(--mute)}
-#drop.over{border-color:var(--accent)}
-button{background:var(--accent);color:var(--deep);font-weight:600;border:0;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+code,.mono{font-family:var(--mono);font-size:.9em;color:var(--accent)}
+small{color:var(--dim)}
+
+/* nav */
+header.nav{position:sticky;top:0;z-index:50;height:64px;background:rgba(0,0,0,.7);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,.06)}
+.nav .in{max-width:1120px;height:100%;margin:0 auto;padding:0 20px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px;letter-spacing:-.01em}
+.logo{width:20px;height:20px;border-radius:6px;background:conic-gradient(from 210deg,#fff,#6366F1 40%,#0A0A0D 70%,#fff);box-shadow:var(--hl)}
+.links{display:flex;gap:28px;font-size:13px;font-weight:500;color:var(--mute)}
+.links a{transition:color .15s var(--ease)}.links a:hover{color:#fff}
+.nav .right{display:flex;align-items:center;gap:14px;font-size:13px;font-weight:500}
+.nav .right .ghost{color:var(--mute)}.nav .right .ghost:hover{color:#fff}
+#burger{display:none;background:none;border:1px solid var(--line);color:#fff;border-radius:8px;padding:6px 10px}
+
+/* buttons */
+button{font:inherit;cursor:pointer}
+.btn{display:inline-flex;align-items:center;gap:8px;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:500;border:1px solid transparent;transition:all .15s var(--ease)}
+.btn.primary{background:#fff;color:#000}.btn.primary:hover{background:#e4e4e7;transform:translateY(-1px)}
+.btn.sec{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.14);color:#fff}.btn.sec:hover{background:rgba(255,255,255,.08);border-color:var(--line2)}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.btn.sm{padding:6px 11px;font-size:12px}
+
+/* hero */
+.hero{text-align:center;padding:104px 20px 0;position:relative}
+.pill{display:inline-flex;align-items:center;gap:8px;border:1px solid rgba(255,255,255,.1);border-radius:9999px;padding:4px 12px;font-size:12px;color:var(--mute);background:rgba(255,255,255,.03)}
+.pill i{width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block}
+h1{font-size:clamp(36px,6vw,64px);line-height:1.05;letter-spacing:-.04em;font-weight:600;margin:22px auto 0;max-width:820px;background:linear-gradient(180deg,#fff 20%,#8A8F98 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.sub{font-size:clamp(16px,2vw,18px);color:var(--mute);max-width:540px;margin:20px auto 0}
+.cta{display:flex;justify-content:center;gap:12px;margin-top:28px;flex-wrap:wrap}
+
+/* framed centerpiece */
+.stage{position:relative;max-width:1120px;margin:56px auto 0;padding:0 20px}
+.stage::before{content:"";position:absolute;left:0;right:0;top:-40px;height:420px;background:radial-gradient(ellipse at top,rgba(255,255,255,.12),transparent 65%);pointer-events:none}
+.shell{position:relative;border-radius:14px;background:var(--surface);padding:1px;box-shadow:0 0 0 1px var(--line)}
+.shell::before{content:"";position:absolute;inset:0;border-radius:14px;padding:1px;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.03) 60%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.shell .bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:12px;color:var(--dim);font-family:var(--mono)}
+.shell .bar b{width:9px;height:9px;border-radius:50%;background:#26262c;display:inline-block}
+.shell .body{padding:20px;border-radius:0 0 13px 13px;background:var(--surface)}
+.fade{position:relative}
+.fade::after{content:"";position:absolute;left:0;right:0;bottom:0;height:15%;background:linear-gradient(to top,var(--canvas),transparent);pointer-events:none;border-radius:0 0 14px 14px}
+
+main{max-width:1120px;margin:0 auto;padding:24px 20px 80px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--hl);padding:20px;margin-bottom:16px;transition:border-color .2s var(--ease)}
+.card:hover{border-color:var(--line2)}
+.card>b:first-child,.label{font-size:12px;font-weight:500;letter-spacing:.02em;color:var(--mute);text-transform:uppercase}
+#fname{font-size:15px!important;color:#fff!important;text-transform:none!important;letter-spacing:0!important}#meta{font-family:var(--mono);font-size:12px;color:var(--mute);margin-left:8px}
+#drop{border:1px dashed var(--line2);border-radius:12px;padding:44px 20px;text-align:center;cursor:pointer;color:var(--mute);background:var(--surface2);transition:all .2s var(--ease)}
+#drop:hover,#drop:focus-visible,#drop.over{border-color:var(--accent);background:rgba(129,140,248,.06);color:#fff;outline:none}
+#drop b{color:#fff}
+#status{margin:12px 0 0;font-size:13px;color:var(--mute);font-family:var(--mono)}
+
 canvas{width:100%;height:180px;display:block}
-.windows{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.win{border:1px solid var(--line);border-radius:8px;padding:8px;background:none;color:inherit;text-align:left;font:inherit}
-.win.sel{border-color:var(--accent)} .win small{color:var(--mute);display:block}
-.mosaics{display:flex;gap:16px;flex-wrap:wrap} .mosaics figure{margin:0;flex:1 1 280px}
-.mosaics img{width:100%;max-width:420px;image-rendering:auto;border:1px solid var(--line)}
-figcaption{color:var(--mute);font-size:.85rem}
-.fall{border-color:var(--rose)!important;border-width:2px} .chip{font-size:.8rem;font-weight:600}.chip.bad{color:var(--deep);background:var(--peach);padding:1px 6px;border-radius:4px}.chip.ok{color:var(--mute)}
-table{border-collapse:collapse;font-size:.9rem}td,th{padding:2px 10px 2px 0;text-align:left}
-.note{color:var(--warn)} .err{color:var(--peach);font-weight:700} ul{margin:6px 0;padding-left:20px}
-.bars div{display:flex;align-items:center;gap:8px;font-size:.85rem;margin:1px 0}.bars span.n{width:190px;flex:none}.bars .b{height:10px;background:var(--rose);border-radius:3px;min-width:1px}.bars .top .b{background:var(--peach)}.bars .top{font-weight:700}
-.stack{position:relative;max-width:420px}.stack img,.stack canvas{width:100%;display:block}.stack canvas{position:absolute;inset:0;pointer-events:none}.mosaics figure{max-width:420px}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.tabs button{background:var(--slate);color:var(--ink)}.tabs button.on{background:var(--peach);color:var(--deep)}
-.why li{margin:2px 0}.cls{display:flex;flex-wrap:wrap;gap:6px;padding:0;list-style:none}.cls li{border:1px solid var(--line);border-radius:14px;padding:2px 10px;font-size:.85rem}.cls li.hit{background:var(--peach);color:var(--deep);font-weight:700}
-code{color:var(--peach)} h2{font-size:1.05rem;margin:14px 0 4px}
+.windows{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin-top:12px}
+.win{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--surface2);color:inherit;text-align:left;font:inherit;font-size:13px;transition:all .15s var(--ease)}
+.win:hover{border-color:var(--line2)}.win b{font-family:var(--mono);font-weight:500}
+.win.sel{border-color:var(--accent)} .win small{color:var(--mute);display:block;font-size:12px}
+.mosaics{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px} .mosaics figure{margin:0;flex:1 1 280px;max-width:420px}
+.mosaics img{width:100%;max-width:420px;border:1px solid var(--line);border-radius:8px}
+figcaption{color:var(--dim);font-size:12px;margin-top:6px}
+.fall{border-color:rgba(248,113,113,.6)!important;background:rgba(248,113,113,.06)!important}
+.chip{font-size:11px;font-weight:500;display:inline-flex;align-items:center;gap:6px;border-radius:9999px;padding:2px 8px;margin-top:4px}
+.chip.bad{color:var(--bad);background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.3)}
+.chip.ok{color:var(--ok);background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.25)}
+table{border-collapse:collapse;font-size:13px;margin:8px 0;width:100%;display:block;overflow-x:auto}
+td,th{padding:6px 14px 6px 0;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}td{font-family:var(--mono);font-size:12px;color:#d4d4d8}th{color:var(--dim);font-weight:500;font-size:12px}
+.note{color:var(--warn);font-size:13px} .err{color:var(--bad);font-weight:600} ul{margin:6px 0;padding-left:20px;color:var(--mute)}
+.bars div{display:flex;align-items:center;gap:10px;font-size:12px;margin:3px 0;font-family:var(--mono);color:var(--mute)}.bars span.n{width:190px;flex:none}.bars .b{height:6px;background:#2a2a31;border-radius:3px;min-width:1px}.bars .top .b{background:linear-gradient(90deg,var(--accent2),var(--accent))}.bars .top{color:#fff}
+.stack{position:relative;max-width:420px}.stack img,.stack canvas{width:100%;display:block}.stack canvas{position:absolute;inset:0;pointer-events:none;height:100%}
+.tabs{display:inline-flex;gap:2px;margin:12px 0;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface2)}
+.tabs button,.alt{background:none;color:var(--mute);border:0;border-radius:7px;padding:6px 12px;font-size:13px;font-weight:500;transition:all .15s var(--ease)}
+.tabs button:hover{color:#fff}.tabs button.on{background:rgba(255,255,255,.1);color:#fff}
+.why li{margin:3px 0;color:#d4d4d8}
+.cls{display:flex;flex-wrap:wrap;gap:6px;padding:0;list-style:none;margin:12px 0}
+.cls li{border:1px solid var(--line);border-radius:9999px;padding:3px 11px;font-size:12px;color:var(--mute);font-family:var(--mono);transition:border-color .15s var(--ease)}.cls li:hover{border-color:var(--line2)}
+.cls li.hit{background:rgba(129,140,248,.14);border-color:rgba(129,140,248,.5);color:#fff}
+h2{font-size:13px;font-weight:600;margin:20px 0 6px;letter-spacing:-.005em}h2 small{font-weight:400}
+.pbtn{background:var(--surface2);color:var(--mute);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px}.pbtn:hover{border-color:var(--line2);color:#fff}.pbtn.on{background:rgba(255,255,255,.1);color:#fff;border-color:var(--line2)}
+
+/* bento */
+.section{max-width:1120px;margin:96px auto 0;padding:0 20px}
+.section h3{font-size:clamp(24px,3vw,32px);letter-spacing:-.03em;font-weight:600;margin:0 0 8px}
+.section p.lead{color:var(--mute);margin:0 0 28px;max-width:540px}
+.bento{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.cell{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--hl);padding:22px;transition:border-color .2s var(--ease)}.cell:hover{border-color:var(--line2)}
+.cell .n{font-family:var(--mono);font-size:12px;color:var(--accent)}.cell h4{margin:10px 0 6px;font-size:16px;letter-spacing:-.01em;font-weight:600}.cell p{margin:0;color:var(--mute);font-size:14px}
+.c2{grid-column:span 2}.c3{grid-column:span 3}.c4{grid-column:span 4}
+.cell pre{margin:14px 0 0;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:12px;font:12px/1.6 var(--mono);color:#d4d4d8;overflow-x:auto}
+footer{max-width:1120px;margin:80px auto 0;padding:24px 20px 48px;border-top:1px solid var(--line);color:var(--dim);font-size:12px}
+
+@media(max-width:820px){
+ .links,.nav .right .ghost{display:none}#burger{display:block}
+ .links.open{display:flex;position:absolute;top:64px;left:0;right:0;flex-direction:column;gap:0;background:rgba(0,0,0,.95);border-bottom:1px solid var(--line);padding:8px 20px}
+ .links.open a{padding:12px 0;border-bottom:1px solid var(--line)}
+ .hero{padding-top:64px}.stage{margin-top:40px}.bento>*{grid-column:span 6}.bars span.n{width:120px}
+ .cta .btn{flex:1 1 100%;justify-content:center}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
-<main>
-<h1>SisFall Fall Detection Demo</h1>
-<p class="sub">Upload a raw SisFall <code>.txt</code> recording (200 Hz). Validation, 5 s windows, mosaics, ViT activity and PatchCore anomaly scores.</p>
+<header class="nav"><div class="in">
+  <a class="brand" href="#top"><span class="logo"></span>SisFall</a>
+  <nav class="links" id="links"><a href="#analyse">Analyse</a><a href="#activities">Activities</a><a href="#how">How it works</a><a href="#limits">Limits</a></nav>
+  <div class="right"><a class="ghost" href="#how">Method</a><a class="btn primary" href="#analyse">Upload file</a><button id="burger" aria-label="Menu" aria-expanded="false">Menu</button></div>
+</div></header>
 
-<div class="card">
+<section class="hero" id="top">
+  <span class="pill"><i></i>ViT-B/16 + PatchCore &middot; thesis demo</span>
+  <h1>Fall detection from wearable sensor recordings</h1>
+  <p class="sub">Upload a raw SisFall <code>.txt</code> recording (200 Hz). It is cut into 5 s windows, turned into time-frequency images, then scored by an activity classifier and four anomaly detectors.</p>
+  <div class="cta"><a class="btn primary" href="#analyse" id="cta1">Upload a recording</a><a class="btn sec" href="#how">How it works <span aria-hidden="true">&rarr;</span></a></div>
+</section>
+
+<div class="stage" id="analyse"><div class="shell fade"><div class="bar"><b></b><b></b><b></b><span style="margin-left:8px">analyse / recording.txt</span></div>
+<div class="body">
   <div id="drop" tabindex="0" role="button" aria-label="Choose a SisFall text file">Drop a <b>.txt</b> file here, or click to choose</div>
   <input id="file" type="file" accept=".txt" hidden>
   <p id="status" aria-live="polite"></p>
-  <button id="clear" hidden>Clear / start over</button>
-</div>
+  <button id="clear" class="btn sec sm" hidden>Clear / start over</button>
+</div></div></div>
 
-<div class="card"><b>The 15 daily activities the ViT can recognise</b>
-  <ul class="cls" id="classes"></ul><small>It has no "fall" class: every window, including a fall, is labelled as the closest of these.
-  Thesis routing: only Walking_Slow, Walking_Fast, Jogging, Sitting and Collapse_Into_Chair have a PatchCore fall detector; the rest are reported as "no detector".</small></div>
-
+<main>
 <div id="out" hidden>
   <div class="card"><b id="fname"></b> <span id="meta"></span>
     <p class="note" id="models"></p><ul id="warns"></ul></div>
-  <div class="card"><b>Signal</b> <small>(Acc1 magnitude in g, Gyro magnitude scaled; window bands below)</small>
+  <div class="card"><b>Signal</b> <small style="text-transform:none;letter-spacing:0">(Acc1 magnitude in g, Gyro magnitude scaled; window bands below)</small>
     <canvas id="chart" role="img" aria-label="Acceleration magnitude over time"></canvas></div>
   <div class="card" id="verdict" hidden></div>
-  <div class="card"><b>Windows</b> <button id="runall" style="margin-left:8px">Analyse all windows</button> <small id="prog"></small><div class="windows" id="wins"></div></div>
+  <div class="card"><b>Windows</b> <button id="runall" class="btn primary sm" style="margin:0 8px">Analyse all windows</button> <small id="prog"></small><div class="windows" id="wins"></div></div>
   <div class="card" id="detail" hidden><b id="dtitle"></b><p id="dstat" aria-live="polite"></p><div id="dinfo"></div>
     <div class="tabs" id="tabs"></div>
     <h2>ViT input: time-frequency images <small>(Acc1 / Gyro × Scalogram / Spectrogram; X→R, Y→G, Z→B)</small></h2>
@@ -69,9 +159,38 @@ code{color:var(--peach)} h2{font-size:1.05rem;margin:14px 0 4px}
     </div>
     <div id="why"></div></div></div>
 </div>
+<div class="card" id="activities"><b>The 15 daily activities the ViT can recognise</b>
+  <ul class="cls" id="classes"></ul><small>It has no "fall" class: every window, including a fall, is labelled as the closest of these.
+  Thesis routing: only Walking_Slow, Walking_Fast, Jogging, Sitting and Collapse_Into_Chair have a PatchCore fall detector; the rest are reported as "no detector".</small></div>
 </main>
+
+<section class="section" id="how">
+  <h3>How a recording becomes a decision</h3>
+  <p class="lead">Every window goes through the same fixed pipeline as in the thesis. Nothing here is retrained for the demo.</p>
+  <div class="bento">
+    <div class="cell c2"><span class="n">01</span><h4>Validate &amp; window</h4><p>Checks the file, then cuts it into 5 s windows with 50 % overlap.</p></div>
+    <div class="cell c2"><span class="n">02</span><h4>Two mosaics</h4><p>Scalogram, spectrogram and kurtogram of Acc1 and Gyro, packed into 2&times;2 images.</p></div>
+    <div class="cell c2"><span class="n">03</span><h4>ViT-B/16</h4><p>Names the daily activity and shows where it looked with Grad-CAM.</p></div>
+    <div class="cell c4"><span class="n">04</span><h4>PatchCore anomaly check</h4><p>The activity picks one of four memory banks. A window whose worst patch is further from normal than the threshold is flagged.</p>
+      <pre>score = max over 784 patches of min distance to bank
+fall  = score &gt;= threshold</pre></div>
+    <div class="cell c2"><span class="n">05</span><h4>Read the evidence</h4><p>Open any window to see the heatmap patches that raised the flag.</p></div>
+  </div>
+</section>
+
+<section class="section" id="limits">
+  <h3>Limits to keep in mind</h3>
+  <p class="lead">This is a research demo, not a medical device.</p>
+  <div class="bento">
+    <div class="cell c3"><h4>No "fall" class in the ViT</h4><p>Every window, including a fall, is labelled as the closest daily activity. Activities with no PatchCore bank are shown as "no detector", never as normal.</p></div>
+    <div class="cell c3"><h4>Weak banks</h4><p>The Sitting and Standing_GettingUp banks separate falls from normal activity poorly (ROC-AUC about 0.8), so a flag from them is weak evidence.</p></div>
+  </div>
+</section>
+<footer>SisFall fall detection demo &middot; sampling rate assumed 200 Hz &middot; thesis project</footer>
 <script>
 const $ = id => document.getElementById(id);
+$('burger').onclick = () => { const o = $('links').classList.toggle('open'); $('burger').setAttribute('aria-expanded', o); };
+$('links').onclick = () => $('links').classList.remove('open');
 let result = null, run = 0;
 
 const drop = $('drop'), input = $('file');
@@ -130,7 +249,7 @@ function paintCard(w) {
   if (a && a.activity) {
     const t = a.thesis;
     h += `<small>${a.activity.top1} (${(a.activity.p * 100).toFixed(0)}%)</small>` +
-      (t.fall === true ? '<span class="chip bad">⚠ anomaly (fall flag)</span>' : t.fall === false ? '<span class="chip ok">✓ normal</span>' : '<small>no detector</small>');
+      (t.fall === true ? '<span class="chip bad">⚠ anomaly</span>' : t.fall === false ? '<span class="chip ok">✓ normal</span>' : '<small>no detector</small>');
     b.classList.toggle('fall', t.fall === true);
   }
   b.innerHTML = h;
@@ -173,10 +292,14 @@ function draw(sel) {
   const g = c.getContext('2d'); g.scale(dpr, dpr);
   const css = getComputedStyle(document.body), s = result.signal, n = s.acc_g.length, dur = result.file.duration_s;
   const ymax = Math.max(...s.acc_g, 1), x = t => t / dur * W, y = v => H - 14 - v / ymax * (H - 24);
-  result.windows.forEach(w => { if (w.index === sel) { g.fillStyle = 'rgba(217,155,127,.25)'; g.fillRect(x(w.t0), 0, x(w.t1) - x(w.t0), H); } });
-  g.strokeStyle = css.getPropertyValue('--accent'); g.lineWidth = 1.5; g.beginPath();
-  s.acc_g.forEach((v, i) => i ? g.lineTo(x(i / s.fs), y(v)) : g.moveTo(0, y(v))); g.stroke();
-  g.fillStyle = css.getPropertyValue('--mute'); g.font = '11px system-ui';
+  result.windows.forEach(w => { if (w.index === sel) { g.fillStyle = 'rgba(129,140,248,.18)'; g.fillRect(x(w.t0), 0, x(w.t1) - x(w.t0), H); } });
+  g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) { const yy = 10 + k * (H - 24) / 4; g.beginPath(); g.moveTo(0, yy); g.lineTo(W, yy); g.stroke(); }
+  const line = () => { g.beginPath(); s.acc_g.forEach((v, i) => i ? g.lineTo(x(i / s.fs), y(v)) : g.moveTo(0, y(v))); };
+  line(); g.lineTo(x(dur), H - 14); g.lineTo(0, H - 14); g.closePath();
+  const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(129,140,248,.35)'); gr.addColorStop(1, 'rgba(129,140,248,0)'); g.fillStyle = gr; g.fill();
+  g.strokeStyle = css.getPropertyValue('--accent').trim(); g.lineWidth = 1.5; line(); g.stroke();
+  g.fillStyle = '#6B7280'; g.font = '11px JetBrains Mono, ui-monospace, monospace';
   g.fillText(ymax.toFixed(1) + ' g', 2, 11); g.fillText('0', 2, H - 3); g.fillText(dur.toFixed(0) + ' s', W - 30, H - 3);
 }
 
@@ -189,9 +312,9 @@ function paintClasses(top) {
 }
 paintClasses(null);
 
-// palette ramp for heatmaps: deep -> rose -> peach -> cream
+// palette ramp for heatmaps: obsidian -> indigo -> cyan -> white
 function ramp(t) {
-  const st = [[15,48,64],[165,111,99],[217,155,127],[255,243,235]], x = Math.min(Math.max(t, 0), 1) * 3, i = Math.min(2, Math.floor(x)), f = x - i;
+  const st = [[10,10,13],[99,102,241],[56,189,248],[255,255,255]], x = Math.min(Math.max(t, 0), 1) * 3, i = Math.min(2, Math.floor(x)), f = x - i;
   return st[i].map((v, k) => Math.round(v + (st[i + 1][k] - v) * f));
 }
 function overlay(canvas, map, alpha, lo, hi, thr) {
@@ -206,11 +329,11 @@ function overlay(canvas, map, alpha, lo, hi, thr) {
 
 function labels(canvas, cell, total, cols) {
   const sz = canvas.parentElement.clientWidth || 384; canvas.width = canvas.height = sz; const g = canvas.getContext('2d'), k = sz / total;
-  g.font = '600 12px system-ui'; g.textBaseline = 'top';
+  g.font = '500 12px Inter, system-ui, sans-serif'; g.textBaseline = 'top';
   [['Acc1', 0], ['Gyro', cell + 8]].forEach(([r, y]) => cols.forEach((c, i) => {
     const t = `${r} ${c}`, x = i ? cell + 8 : 0, w = g.measureText(t).width + 10;
-    g.fillStyle = 'rgba(15,48,64,.85)'; g.fillRect(x * k + 3, y * k + 3, w, 18);
-    g.fillStyle = '#D99B7F'; g.fillText(t, x * k + 8, y * k + 6);
+    g.fillStyle = 'rgba(5,5,7,.85)'; g.fillRect(x * k + 3, y * k + 3, w, 18);
+    g.fillStyle = '#E4E4E7'; g.fillText(t, x * k + 8, y * k + 6);
   }));
 }
 let cur = null, bank = null, tab = 'vit';
@@ -238,7 +361,7 @@ function paintDetail() {
   } else {
     const rows = Object.entries(P.scores).map(([k, sc]) => { const t = P.thresholds[k], q = P.bank_quality[k];
       return `<tr><td>${k === b ? '<b>' + k + '</b>' : k}</td><td>${sc.toFixed(3)}</td><td>${t.toFixed(3)}</td><td>${P.margins[k] >= 0 ? '+' : ''}${P.margins[k].toFixed(2)}</td><td>${sc >= t ? '⚠ above' : 'below'}${k === j.thesis.route ? ' ← routed' : ''}</td><td>${P.peak_quadrant[k]}</td><td>${q.roc_auc.toFixed(2)} / ${(q.specificity * 100).toFixed(0)}%</td></tr>`; }).join('');
-    const sel = Object.keys(P.scores).map(k => `<button class="${k === b ? '' : 'alt'}" data-b="${k}" style="${k === b ? '' : 'background:var(--slate);color:var(--ink)'}">${k}</button>`).join(' ');
+    const sel = Object.keys(P.scores).map(k => `<button class="pbtn ${k === b ? 'on' : ''}" data-b="${k}">${k}</button>`).join(' ');
     const q = (r, c) => (r < 14 ? 'Acc1' : 'Gyro') + '-' + (c < 14 ? 'Scalogram' : 'Kurtogram');
     h = `<table><tr><th>Bank</th><th>score</th><th>threshold</th><th>margin</th><th></th><th>peak patch in</th><th>bank ROC-AUC / spec.</th></tr>${rows}</table>
       <h2>Patch map: <span>${sel}</span></h2>
