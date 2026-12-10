@@ -11,20 +11,10 @@ fall flag per window (ViT picks the activity, one PatchCore bank scores it).
 **Not built yet:** the "fall-safe fusion" layer, Grad-CAM/heatmaps, explanations, event grouping and alerts
 (plan Phases 3 to 7). The pixel-parity check needs two raw files (see Known caveats).
 
-## Model files (put in `weights/`)
+## Model files (not in git)
 
-```
-weights/ViT/best_ema.pt
-weights/PatchCore_new/   memory_bank_{Walking,Jogging,Sitting,Standing_GettingUp}.pt + patchcore_summary.csv (+ patchcore_bank_extras_*.pt, unused)
-weights/PatchCore_old/   the same files for the first set of banks
-```
-
-Each PatchCore folder is self-contained (its thresholds come from the CSV beside its banks). The default is
-`PatchCore_new`; run with `PATCHCORE_SET=old` to use the old set.
-
-The memory banks must end in `.pt`. A `.pt` file is itself a zip archive, so **do not unzip it**; if it arrived
-named `.zip`, just rename it to `.pt`. The first run also downloads torchvision's WideResNet-50-2 ImageNet
-weights (about 130 MB, needs internet once).
+The `.pt` weights are shared through [Google Drive](https://drive.google.com/drive/folders/1zUx4aUUxohDkeuygCm_b2LzWlFd1ZM_-?usp=sharing) and pasted by hand into `weights/ViT/` and `weights/PatchCore_new/`.
+The exact tree, sizes and notes are in `weights/README.md`. The small `patchcore_summary.csv` is already in git.
 
 ## Requirements
 

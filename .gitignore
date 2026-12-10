@@ -1,9 +1,15 @@
 .venv/
 __pycache__/
 *.pyc
-*.pt
 *.pth
-weights/
+*.pt
 cache/
 node_modules/
 .DS_Store
+SisFall_dataset/
+
+# Model weights (*.pt) are shared outside git (Drive); see weights/README.md.
+# The folder structure and each patchcore_summary.csv are committed.
+weights/Samples/
+weights/PatchCore_old/
+weights/**/*.zip

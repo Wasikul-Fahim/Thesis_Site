@@ -28,7 +28,7 @@ def analyze(raw: bytes, name: str):
                    "gyro_dps": [round(float(v), 1) for v in gyro[::step]]},
         "models": {"status": "ready" if models_available() else "missing",
                    "note": "Thesis pipeline only (hard routing). Fall-safe fusion is not built yet." if models_available()
-                   else "Model weights not found in weights/.",
+                   else "Model weights not found. Paste the .pt files into weights/ViT/ and weights/PatchCore_new/ (see weights/README.md).",
                    "banks": M.BANK_DIR.name},
     }
     state = {"signals": mosaic.normalise_file(df), "segs": segs}
